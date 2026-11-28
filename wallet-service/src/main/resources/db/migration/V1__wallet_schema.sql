@@ -1,3 +1,6 @@
+
+
+
 CREATE TABLE wallets (
     id BIGINT NOT NULL AUTO_INCREMENT,
     customer_id VARCHAR(100) NOT NULL,
