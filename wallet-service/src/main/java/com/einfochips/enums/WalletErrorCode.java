@@ -1,0 +1,14 @@
+package com.einfochips.enums;
+
+public enum WalletErrorCode {
+	   INVALID_REQUEST,
+	    WALLET_NOT_FOUND,
+	    OPERATION_NOT_FOUND,
+	    WALLET_ALREADY_EXISTS,
+	    IDEMPOTENCY_CONFLICT,
+	    WALLET_INACTIVE,
+	    CURRENCY_MISMATCH,
+	    INSUFFICIENT_FUNDS,
+	    BALANCE_LIMIT_EXCEEDED
+
+}
