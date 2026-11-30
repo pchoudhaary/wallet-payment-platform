@@ -72,5 +72,7 @@ public class WalletEntity {
 		this.balance = newBalance;
 		this.updatedAt = now;
 	}
+	
+
 
 }

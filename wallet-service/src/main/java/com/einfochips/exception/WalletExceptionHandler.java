@@ -1,23 +1,37 @@
 package com.einfochips.exception;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.einfochips.enums.WalletErrorCode;
 import com.einfochips.exception.WalletErrorResponse.FieldViolation;
+import com.einfochips.filter.CorrelationIdFilter;
+
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class WalletExceptionHandler {
+
+	private final HttpServletRequest request;
 
 	@ExceptionHandler(WalletException.class)
 	public ResponseEntity<WalletErrorResponse> handleWalletException(WalletException exception) {
@@ -61,15 +75,36 @@ public class WalletExceptionHandler {
 			return ResponseEntity.internalServerError().build();
 		}
 
-		return error(HttpStatus.BAD_REQUEST, WalletErrorCode.INVALID_REQUEST,
-				"A request header or path parameter failed validation", List.of());
+		List<FieldViolation> violations = new ArrayList<>();
+
+		for (ParameterErrors bodyResult : exception.getBeanResults()) {
+			for (FieldError fieldError : bodyResult.getFieldErrors()) {
+				violations.add(new FieldViolation(fieldError.getField(), fieldError.getDefaultMessage()));
+			}
+		}
+
+		for (ParameterValidationResult parameterResult : exception.getValueResults()) {
+			MethodParameter parameter = parameterResult.getMethodParameter();
+			RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+			String field = header != null ? header.value() : parameter.getParameterName();
+
+			for (MessageSourceResolvable validationError : parameterResult.getResolvableErrors()) {
+				violations.add(
+						new FieldViolation(field != null ? field : "request", validationError.getDefaultMessage()));
+			}
+		}
+		return error(HttpStatus.BAD_REQUEST, WalletErrorCode.INVALID_REQUEST, "Request validation failed", violations);
 	}
 
 	private ResponseEntity<WalletErrorResponse> error(HttpStatus status, WalletErrorCode code, String message,
 			List<FieldViolation> violations) {
-		String correlationId = UUID.randomUUID().toString();
+		String correlationId = (String) request.getAttribute(CorrelationIdFilter.REQUEST_ATTRIBUTE);
 
-		return ResponseEntity.status(status).header("X-Correlation-Id", correlationId)
+		if (correlationId == null) {
+			correlationId = UUID.randomUUID().toString();
+		}
+
+		return ResponseEntity.status(status).header(CorrelationIdFilter.HEADER_NAME, correlationId)
 				.body(new WalletErrorResponse(code, message, correlationId, violations));
 	}
 
