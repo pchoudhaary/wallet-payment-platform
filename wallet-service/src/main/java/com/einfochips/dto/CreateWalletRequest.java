@@ -10,8 +10,8 @@ public record CreateWalletRequest(
 	        String customerId,
 
 	        @NotBlank(message = "Currency is required")
-	        @Pattern(regexp = "[A-Z]{3}", message = "Currency must be a three-letter uppercase code")
-	        String currency
+		    @Pattern(regexp = "INR|USD|EUR", message = "Currency must be INR, USD, or EUR")
+		    String currency
 		) {
 
 }
