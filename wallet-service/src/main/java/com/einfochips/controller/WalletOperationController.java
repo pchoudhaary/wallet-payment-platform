@@ -21,7 +21,7 @@ public class WalletOperationController {
 
 	@GetMapping("/{operationId}")
 	public WalletOperationResponse getOperation(
-			@PathVariable("operationId") @NotBlank @Size(max = 120) String operationId) {
+			@PathVariable @NotBlank @Size(max = 120) String operationId) {
 		return queryService.getMutationOutcome(operationId);
 	}
 
