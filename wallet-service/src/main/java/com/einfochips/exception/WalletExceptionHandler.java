@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import org.slf4j.MDC;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
@@ -31,7 +32,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class WalletExceptionHandler {
 
-	private final HttpServletRequest request;
+	public static final String MDC_KEY = "correlationId";
 
 	@ExceptionHandler(WalletException.class)
 	public ResponseEntity<WalletErrorResponse> handleWalletException(WalletException exception) {
@@ -98,7 +99,7 @@ public class WalletExceptionHandler {
 
 	private ResponseEntity<WalletErrorResponse> error(HttpStatus status, WalletErrorCode code, String message,
 			List<FieldViolation> violations) {
-		String correlationId = (String) request.getAttribute(CorrelationIdFilter.REQUEST_ATTRIBUTE);
+		String correlationId = MDC.get(MDC_KEY);
 
 		if (correlationId == null) {
 			correlationId = UUID.randomUUID().toString();
