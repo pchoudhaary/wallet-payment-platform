@@ -45,18 +45,18 @@ public class WalletController {
 	}
 
 	@GetMapping("/{id}")
-	public ResponseEntity<WalletResponse> getWallet(@PathVariable("id") @Positive Long id) {
+	public ResponseEntity<WalletResponse> getWallet(@PathVariable @Positive Long id) {
 		return ResponseEntity.ok(queryService.getWallet(id));
 	}
 
 	@PostMapping("/{id}/debit")
-	public ResponseEntity<WalletMutationResponse> debit(@PathVariable("id") @Positive Long id,
+	public ResponseEntity<WalletMutationResponse> debit(@PathVariable @Positive Long id,
 			@Valid @RequestBody WalletMutationRequest request) {
 		return ResponseEntity.ok(commandService.debit(id, request));
 	}
 
 	@PostMapping("/{id}/credit")
-	public ResponseEntity<WalletMutationResponse> credit(@PathVariable("id") @Positive Long id,
+	public ResponseEntity<WalletMutationResponse> credit(@PathVariable @Positive Long id,
 			@Valid @RequestBody WalletMutationRequest request) {
 		return ResponseEntity.ok(commandService.credit(id, request));
 	}
