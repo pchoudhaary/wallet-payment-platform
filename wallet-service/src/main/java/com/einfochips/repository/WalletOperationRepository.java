@@ -6,8 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.einfochips.entity.WalletOperationEntity;
 
-public interface WalletOperationRepository
-        extends JpaRepository<WalletOperationEntity,Long> {
+public interface WalletOperationRepository extends JpaRepository<WalletOperationEntity, Long> {
 
-    Optional<WalletOperationEntity> findByOperationId(String operationId);
+	// Finds the saved outcome by its stored key, such as MUTATION:PAY-9001-DEBIT.
+	Optional<WalletOperationEntity> findByOperationId(String operationId);
 }

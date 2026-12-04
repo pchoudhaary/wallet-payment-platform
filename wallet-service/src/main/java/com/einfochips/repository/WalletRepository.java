@@ -13,10 +13,12 @@ import jakarta.persistence.LockModeType;
 
 public interface WalletRepository extends JpaRepository<WalletEntity, Long> {
 
-	Optional<WalletEntity> findByCustomerIdAndCurrency(String customerId, String currency);
-     
+	// Checks whether this customer already has a wallet in this currency.
+	boolean existsByCustomerIdAndCurrency(String customerId, String currency);
+
+	// Locks the wallet before the service reads and changes its balance.
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("select w from WalletEntity w where w.id=:id")
-	Optional<WalletEntity> findByIdForUpdate(@Param("id") Long id);
+	@Query("select w from WalletEntity w where w.id = :id")
+	Optional<WalletEntity> findByIdForUpdate(@Param("id") Long id);;
 
 }
