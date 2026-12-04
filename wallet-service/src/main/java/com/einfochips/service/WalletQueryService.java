@@ -28,7 +28,6 @@ public class WalletQueryService {
 
 	@Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
 	public WalletResponse getWallet(Long walletId) {
-
 		WalletEntity wallet = walletRepository.findById(walletId)
 				.orElseThrow(() -> new WalletException(WalletErrorCode.WALLET_NOT_FOUND, "Wallet was not found"));
 
@@ -38,20 +37,18 @@ public class WalletQueryService {
 
 	@Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
 	public WalletOperationResponse getMutationOutcome(String operationId) {
-		String storedOperationKey = "MUTATION:" + operationId;
+		// Payment Service uses the original ID. The prefix is only for the database
+		// lookup.
+		WalletOperationEntity operation = operationRepository.findByOperationId("MUTATION:" + operationId).orElseThrow(
+				() -> new WalletException(WalletErrorCode.OPERATION_NOT_FOUND, "No committed outcome was found"));
 
-		WalletOperationEntity operation = operationRepository.findByOperationId(storedOperationKey)
-				.orElseThrow(() -> new WalletException(WalletErrorCode.OPERATION_NOT_FOUND,
-						"No committed outcome was found for this operation"));
-
-		String reasonCode = null;
+		String reason = null;
 		if (operation.getOperationResult() == WalletOperationResult.REJECTED) {
 			MutationRejection rejection = objectMapper.readValue(operation.getResponseJson(), MutationRejection.class);
-			reasonCode = rejection.code().name();
+			reason = rejection.code().name();
 		}
 
 		return new WalletOperationResponse(operation.getWalletId(), operationId, operation.getOperationType(),
-				operation.getOperationResult(), reasonCode);
+				operation.getOperationResult(), reason);
 	}
-
 }
