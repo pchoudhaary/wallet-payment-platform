@@ -4,9 +4,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import org.hibernate.annotations.Immutable;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
 import com.einfochips.enums.WalletLedgerEntryType;
 
 import jakarta.persistence.Column;
@@ -17,7 +14,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -27,30 +23,30 @@ import lombok.RequiredArgsConstructor;
 @Table(name="wallet_ledger")
 @Immutable
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor
 @RequiredArgsConstructor
 public class WalletLedgerEntity {
 	
-    @Id
+	@Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @NonNull
     @Column(name = "wallet_id", nullable = false)
     private Long walletId;
-    
+
+    // Keep the original ID from the request for ledger history.
     @NonNull
     @Column(name = "operation_id", nullable = false, length = 120)
     private String operationId;
-    
+
     @NonNull
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(name = "entry_type", nullable = false, length = 20)
+    @Column(name = "entry_type", nullable = false, columnDefinition = "VARCHAR(20)")
     private WalletLedgerEntryType entryType;
-    
+
     @NonNull
-    @Column(name = "amount", nullable = false, precision = 19, scale = 4)
+    @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal amount;
 
     @NonNull

@@ -3,11 +3,6 @@ package com.einfochips.entity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.type.SqlTypes;
-
 import com.einfochips.enums.WalletStatus;
 
 import jakarta.persistence.Column;
@@ -18,14 +13,13 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "wallets")
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor
 public class WalletEntity {
 
 	@Id
@@ -35,26 +29,23 @@ public class WalletEntity {
 	@Column(name = "customer_id", nullable = false, length = 100, updatable = false)
 	private String customerId;
 
-	@JdbcTypeCode(SqlTypes.CHAR)
-	@Column(name = "currency", nullable = false, length = 3, updatable = false)
+	@Column(nullable = false, columnDefinition = "CHAR(3)", updatable = false)
 	private String currency;
 
-	@Column(name = "balance", nullable = false, precision = 19, scale = 4)
+	@Column(nullable = false, precision = 19, scale = 4)
 	private BigDecimal balance;
 
 	@Enumerated(EnumType.STRING)
-	@JdbcTypeCode(SqlTypes.VARCHAR)
-	@Column(name = "status", nullable = false, length = 20)
+	@Column(nullable = false, columnDefinition = "VARCHAR(20)")
 	private WalletStatus status;
 
-	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
 
-	@UpdateTimestamp
 	@Column(name = "updated_at", nullable = false)
 	private LocalDateTime updatedAt;
 
+	// Creates an active wallet with a zero balance.
 	public WalletEntity(String customerId, String currency, LocalDateTime now) {
 		this.customerId = customerId;
 		this.currency = currency;
@@ -64,15 +55,11 @@ public class WalletEntity {
 		this.updatedAt = now;
 	}
 
-	public void checkBalance(BigDecimal newBalance, LocalDateTime now) {
-		if (newBalance.signum() < 0) {
-			throw new IllegalArgumentException("\"Wallet balance cannot be negative");
-		}
-
+	// Applies the balance after the service has checked it while holding the wallet
+	// lock.
+	public void changeBalance(BigDecimal newBalance, LocalDateTime now) {
 		this.balance = newBalance;
 		this.updatedAt = now;
 	}
-	
-
 
 }
