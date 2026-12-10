@@ -10,6 +10,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.einfochips.audit.AuditLog;
 import com.einfochips.dto.CreateWalletRequest;
 import com.einfochips.dto.MutationOutcome;
 import com.einfochips.dto.WalletMutationRequest;
@@ -29,6 +31,7 @@ public class WalletCommandService {
 
 	// Reject an enclosing transaction so the write can finish before recovery runs.
 	@Transactional(propagation = Propagation.NEVER)
+	@AuditLog("WALLET_CREATE")
 	public WalletResponse createWallet(String idempotencyKey, CreateWalletRequest request) {
 		String operationKey = "CREATE:" + idempotencyKey;
 		String customerId = request.customerId();
@@ -48,11 +51,13 @@ public class WalletCommandService {
 	}
 
 	@Transactional(propagation = Propagation.NEVER)
+	@AuditLog("WALLET_DEBIT")
 	public WalletMutationResponse debit(Long walletId, WalletMutationRequest request) {
 		return mutate(walletId, request, WalletOperationType.DEBIT);
 	}
 
 	@Transactional(propagation = Propagation.NEVER)
+	@AuditLog("WALLET_CREDIT")
 	public WalletMutationResponse credit(Long walletId, WalletMutationRequest request) {
 		return mutate(walletId, request, WalletOperationType.CREDIT);
 	}
@@ -91,6 +96,11 @@ public class WalletCommandService {
 			}
 		}
 		return false;
+	}
+
+	// REST and Kafka use the same hash when they handle the same wallet operation.
+	static String mutationHash(Long walletId, WalletOperationType type, String currency, BigDecimal amount) {
+		return sha256("v1|" + type.name() + "|" + walletId + "|" + currency + "|" + amount.toPlainString());
 	}
 
 	private static String sha256(String value) {
