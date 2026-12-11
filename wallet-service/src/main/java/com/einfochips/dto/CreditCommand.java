@@ -12,25 +12,26 @@ import jakarta.validation.constraints.Positive;
 
 public record CreditCommand(@NotNull UUID eventId, @Min(1) @Max(1) int schemaVersion, @Positive long paymentId,
 		String operationId, @Positive long sourceWalletId, @Positive long destinationWalletId, String amount,
-		String currency, @NotNull OffsetDateTime occurredAt, @NotBlank String correlationId
+		String currency, @NotNull OffsetDateTime occurredAt, @NotBlank String correlationId, String paymentRequestHash
 
 ) {
 
-	// The operation ID must identify the credit step for this payment.
-	@AssertTrue(message = "Credit operation ID must match the payment")
+	/** Accepts either credit operation for this payment. */
+	@AssertTrue(message = "Credit or compensation operation ID must match the payment")
 	public boolean isOperationIdValid() {
-		return ("PAY-" + paymentId + "-CREDIT").equals(operationId);
+		String prefix = "PAY-" + paymentId + "-";
+		return (prefix + "CREDIT").equals(operationId) || (prefix + "COMPENSATE").equals(operationId);
 	}
 
-	// A transfer must send money to a different wallet.
+	/** Checks that the two wallets are different. */
 	@AssertTrue(message = "Source and destination wallets must be different")
 	public boolean isWalletPairValid() {
 		return sourceWalletId != destinationWalletId;
 	}
 
-	// Reuse the existing amount and currency validation rules.
+	/** Passes the original hash through the existing mutation validation. */
 	public WalletMutationRequest toWalletRequest() {
-		return new WalletMutationRequest(operationId, amount, currency);
+		return new WalletMutationRequest(operationId, amount, currency, paymentRequestHash);
 	}
 
 }

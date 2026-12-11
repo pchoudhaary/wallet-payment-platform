@@ -1,5 +1,6 @@
 package com.einfochips.entity;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import org.hibernate.annotations.Immutable;
@@ -52,6 +53,12 @@ public class WalletOperationEntity {
 	@Column(name = "result_status", nullable = false, columnDefinition = "VARCHAR(20)")
 	private WalletOperationResult operationResult;
 
+	@Column(name = "request_amount", precision = 19, scale = 4)
+	private BigDecimal requestAmount;
+
+	@Column(name = "request_currency", length = 3)
+	private String requestCurrency;
+
 	// Stores the original response so a retry can return the same result.
 	@NonNull
 	@Column(name = "response_json", nullable = false, columnDefinition = "JSON")
@@ -60,5 +67,18 @@ public class WalletOperationEntity {
 	@NonNull
 	@Column(name = "created_at", nullable = false)
 	private LocalDateTime createdAt;
+
+	/**
+	 * Stores the shared Payment hash and the Wallet request details for retries.
+	 */
+	public WalletOperationEntity(String operationId, Long walletId, WalletOperationType operationType,
+			String requestHash, WalletOperationResult operationResult, String responseJson, LocalDateTime createdAt,
+			BigDecimal requestAmount, String requestCurrency) {
+
+		this(operationId, walletId, operationType, requestHash, operationResult, responseJson, createdAt);
+
+		this.requestAmount = requestAmount;
+		this.requestCurrency = requestCurrency;
+	}
 
 }
