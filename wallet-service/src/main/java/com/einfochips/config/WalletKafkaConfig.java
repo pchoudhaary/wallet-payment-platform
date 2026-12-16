@@ -22,7 +22,7 @@ public class WalletKafkaConfig {
 	// Creates the topics for local testing with one broker.
 	@Bean
 	KafkaAdmin.NewTopics walletTopics() {
-		return new KafkaAdmin.NewTopics(TopicBuilder.name("wallet.credit.requested").partitions(1).replicas(1).build(),
+		return new KafkaAdmin.NewTopics(TopicBuilder.name("wallet.credit.request").partitions(1).replicas(1).build(),
 				TopicBuilder.name("wallet.credit.result").partitions(1).replicas(1).build(),
 				TopicBuilder.name("wallet.credit.requested.dlt").partitions(1).replicas(1).build());
 	}

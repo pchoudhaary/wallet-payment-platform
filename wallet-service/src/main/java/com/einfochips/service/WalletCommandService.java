@@ -66,19 +66,17 @@ public class WalletCommandService {
 		// Both "300" and "300.0000" represent the same request amount.
 		BigDecimal amount = new BigDecimal(request.amount()).setScale(4);
 		String operationKey = "MUTATION:" + request.operationId();
-		String requestHash = sha256(
-				"v1|" + type.name() + "|" + walletId + "|" + request.currency() + "|" + amount.toPlainString());
 
 		MutationOutcome outcome;
 
 		try {
-			outcome = transactions.mutate(walletId, request, type, amount, operationKey, requestHash);
+			outcome = transactions.mutate(walletId, request, type, amount, operationKey);
 		} catch (DataIntegrityViolationException failure) {
 			if (!isDuplicateKey(failure)) {
 				throw failure;
 			}
 
-			outcome = transactions.recoverMutation(operationKey, requestHash, failure);
+			outcome = transactions.recoverMutation(operationKey, walletId, request, type, amount, failure);
 		}
 
 		// The saved rejection is committed before we return an error to the client.

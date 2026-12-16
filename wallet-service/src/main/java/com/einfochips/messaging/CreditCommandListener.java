@@ -24,7 +24,7 @@ public class CreditCommandListener {
 	private final WalletCreditCommandService creditCommands;
 
 	// Validates a credit command before the service opens a database transaction.
-	@KafkaListener(topics = "wallet.credit.requested")
+	@KafkaListener(topics = "wallet.credit.request")
 	public void receive(ConsumerRecord<String, String> record) {
 		CreditCommand command = readCommand(record.value());
 		if (command == null || !validator.validate(command).isEmpty()) {

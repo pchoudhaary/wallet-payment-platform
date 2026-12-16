@@ -58,12 +58,11 @@ public class WalletCreditCommandService {
 
 		long walletId = command.destinationWalletId();
 		BigDecimal amount = new BigDecimal(request.amount()).setScale(4);
-		String hash = WalletCommandService.mutationHash(walletId, WalletOperationType.CREDIT, request.currency(),
-				amount);
+
 
 		// Reuse the wallet write. It joins this transaction and protects the balance.
 		MutationOutcome outcome = walletTransactions.mutate(walletId, request, WalletOperationType.CREDIT, amount,
-				"MUTATION:" + request.operationId(), hash);
+				"MUTATION:" + request.operationId());
 
 		MutationRejection rejection = outcome.rejection();
 		String resultEventId = UUID.randomUUID().toString();

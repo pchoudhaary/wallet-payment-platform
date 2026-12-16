@@ -39,8 +39,9 @@ public class WalletTransactions {
 	private final WalletOperationRepository operationRepository;
 	private final WalletLedgerRepository ledgerRepository;
 	private final ObjectMapper objectMapper;
-     
-	// Creates a wallet and saves the response together. If this request was already handled, returns the saved response.
+
+	// Creates a wallet and saves the response together. If this request was already
+	// handled, returns the saved response.
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public WalletResponse create(CreateWalletRequest request, String key, String requestHash) {
 		WalletOperationEntity existing = operationRepository.findByOperationId(key).orElse(null);
@@ -61,8 +62,9 @@ public class WalletTransactions {
 
 		return response;
 	}
-  
-	// After a duplicate insert fails, checks whether we can return a saved response or whether the customer already has a wallet.
+
+	// After a duplicate insert fails, checks whether we can return a saved response
+	// or whether the customer already has a wallet.
 	@Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
 	public WalletResponse recoverCreation(CreateWalletRequest request, String key, String requestHash,
 			DataIntegrityViolationException originalFailure) {
@@ -80,35 +82,31 @@ public class WalletTransactions {
 		throw originalFailure;
 	}
     
-	
-	// Locks the wallet, checks its balance, and saves the new balance, operation result, and ledger entry together.
+	/** Locks the wallet and commits the balance, ledger, and mutation outcome together. */
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public MutationOutcome mutate(Long walletId, WalletMutationRequest request, WalletOperationType type,
-			BigDecimal amount, String key, String requestHash) {
-		// Different operation IDs can still compete for the same balance.
+			BigDecimal amount, String key) {
 		WalletEntity wallet = walletRepository.findByIdForUpdate(walletId).orElse(null);
-
-		// Check after locking so a waiting retry can see the first request's committed
-		// result.
 		WalletOperationEntity existing = operationRepository.findByOperationId(key).orElse(null);
 
 		if (existing != null) {
-			return replayMutation(existing, requestHash);
+			return replayMutation(existing, walletId, request, type, amount);
 		}
 
 		LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
 
 		if (wallet == null) {
-			return reject(key, walletId, type, requestHash, now, WalletErrorCode.WALLET_NOT_FOUND,
+			return reject(key, walletId, type, request, amount, now, WalletErrorCode.WALLET_NOT_FOUND,
 					"Wallet was not found");
 		}
 
 		if (wallet.getStatus() != WalletStatus.ACTIVE) {
-			return reject(key, walletId, type, requestHash, now, WalletErrorCode.WALLET_INACTIVE, "Wallet is inactive");
+			return reject(key, walletId, type, request, amount, now, WalletErrorCode.WALLET_INACTIVE,
+					"Wallet is inactive");
 		}
 
 		if (!wallet.getCurrency().equals(request.currency())) {
-			return reject(key, walletId, type, requestHash, now, WalletErrorCode.CURRENCY_MISMATCH,
+			return reject(key, walletId, type, request, amount, now, WalletErrorCode.CURRENCY_MISMATCH,
 					"Request currency must match the wallet currency");
 		}
 
@@ -116,70 +114,102 @@ public class WalletTransactions {
 		BigDecimal balanceAfter = debit ? wallet.getBalance().subtract(amount) : wallet.getBalance().add(amount);
 
 		if (balanceAfter.signum() < 0) {
-			return reject(key, walletId, type, requestHash, now, WalletErrorCode.INSUFFICIENT_FUNDS,
+			return reject(key, walletId, type, request, amount, now, WalletErrorCode.INSUFFICIENT_FUNDS,
 					"Wallet balance is too low");
 		}
 
-		// The balance and amount both have four decimal places.
-		// DECIMAL(19,4) allows at most 19 digits in total.
 		if (balanceAfter.precision() > 19) {
-			return reject(key, walletId, type, requestHash, now, WalletErrorCode.BALANCE_LIMIT_EXCEEDED,
+			return reject(key, walletId, type, request, amount, now, WalletErrorCode.BALANCE_LIMIT_EXCEEDED,
 					"The resulting balance cannot be stored");
 		}
 
-		// Hibernate tracks the wallet change. A failure in either insert rolls it back
-		// too.
 		wallet.changeBalance(balanceAfter, now);
 
 		WalletMutationResponse response = new WalletMutationResponse(walletId, request.operationId(), type,
 				wallet.getCurrency(), amount.toPlainString(), balanceAfter.toPlainString());
 
-		saveOutcome(key, walletId, type, requestHash, WalletOperationResult.SUCCEEDED, response, now);
+		saveMutationOutcome(key, walletId, type, request, amount, WalletOperationResult.SUCCEEDED, response, now);
 
 		ledgerRepository.save(new WalletLedgerEntity(walletId, request.operationId(),
 				debit ? WalletLedgerEntryType.DEBIT : WalletLedgerEntryType.CREDIT, amount, balanceAfter, now));
 
 		return new MutationOutcome(response, null);
 	}
-	
-	// After a duplicate write rolls back, looks for the result that the other request saved.
+
+	/** Rechecks the saved operation after a concurrent insert rolls back. */
 	@Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
-	public MutationOutcome recoverMutation(String key, String requestHash,
-			DataIntegrityViolationException originalFailure) {
+	public MutationOutcome recoverMutation(String key, Long walletId, WalletMutationRequest request,
+			WalletOperationType type, BigDecimal amount, DataIntegrityViolationException originalFailure) {
+
 		WalletOperationEntity operation = operationRepository.findByOperationId(key).orElseThrow(() -> originalFailure);
 
-		return replayMutation(operation, requestHash);
+		return replayMutation(operation, walletId, request, type, amount);
 	}
 
-	// Saves why the request was rejected. The wallet balance stays the same.
-	private MutationOutcome reject(String key, Long walletId, WalletOperationType type, String requestHash,
-			LocalDateTime now, WalletErrorCode code, String message) {
+	/** Saves a rejection so an identical retry can return the same outcome. */
+	private MutationOutcome reject(String key, Long walletId, WalletOperationType type, WalletMutationRequest request,
+			BigDecimal amount, LocalDateTime now, WalletErrorCode code, String message) {
+
 		MutationRejection rejection = new MutationRejection(code, message);
 
-		saveOutcome(key, walletId, type, requestHash, WalletOperationResult.REJECTED, rejection, now);
+		saveMutationOutcome(key, walletId, type, request, amount, WalletOperationResult.REJECTED, rejection, now);
 
-		// Return the rejection so it can commit. The command service maps it to an API
-		// error.
 		return new MutationOutcome(null, rejection);
 	}
-    
+
+	/** Stores the Payment hash unchanged when one is supplied. */
+	private void saveMutationOutcome(String key, Long walletId, WalletOperationType type, WalletMutationRequest request,
+			BigDecimal amount, WalletOperationResult result, Object response, LocalDateTime now) {
+
+		String sharedHash = request.paymentRequestHash();
+
+		if (sharedHash == null) {
+			// Direct Wallet operations and older messages use the existing hash rule.
+			String localHash = WalletCommandService.mutationHash(walletId, type, request.currency(), amount);
+			saveOutcome(key, walletId, type, localHash, result, response, now);
+			return;
+		}
+
+		operationRepository.save(new WalletOperationEntity(key, walletId, type, sharedHash, result,
+				objectMapper.writeValueAsString(response), now, amount, request.currency()));
+	}
+
+	/** Replays an operation only when the new request matches the saved one. */
+	private MutationOutcome replayMutation(WalletOperationEntity operation, Long walletId,
+			WalletMutationRequest request, WalletOperationType type, BigDecimal amount) {
+
+		boolean matches;
+		if (operation.getRequestAmount() == null) {
+			String localHash = WalletCommandService.mutationHash(walletId, type, request.currency(), amount);
+			matches = operation.getRequestHash().equals(localHash);
+		} else {
+			matches = operation.getRequestHash().equals(request.paymentRequestHash())
+					&& operation.getWalletId().equals(walletId) && operation.getOperationType() == type
+					&& operation.getRequestAmount().compareTo(amount) == 0
+					&& operation.getRequestCurrency().equals(request.currency());
+		}
+
+		if (!matches) {
+			throw new WalletException(WalletErrorCode.IDEMPOTENCY_CONFLICT,
+					"The same operation ID was already used with a different request");
+		}
+
+		if (operation.getOperationResult() == WalletOperationResult.REJECTED) {
+			return new MutationOutcome(null,
+					objectMapper.readValue(operation.getResponseJson(), MutationRejection.class));
+		}
+
+		return new MutationOutcome(objectMapper.readValue(operation.getResponseJson(), WalletMutationResponse.class),
+				null);
+	}
+
 	// Saves the request details and result so we can answer a retry.
 	private void saveOutcome(String key, Long walletId, WalletOperationType type, String requestHash,
 			WalletOperationResult result, Object response, LocalDateTime now) {
 		operationRepository.save(new WalletOperationEntity(key, walletId, type, requestHash, result,
 				objectMapper.writeValueAsString(response), now));
 	}
-    
-	// Returns the saved success or rejection for a debit or credit.
-	private MutationOutcome replayMutation(WalletOperationEntity operation, String requestHash) {
-		if (operation.getOperationResult() == WalletOperationResult.REJECTED) {
-			return new MutationOutcome(null, replay(operation, requestHash, MutationRejection.class));
-		}
 
-		return new MutationOutcome(replay(operation, requestHash, WalletMutationResponse.class), null);
-	}
-    
-	
 	private <T> T replay(WalletOperationEntity operation, String requestHash, Class<T> responseType) {
 		if (!operation.getRequestHash().equals(requestHash)) {
 			throw new WalletException(WalletErrorCode.IDEMPOTENCY_CONFLICT,
